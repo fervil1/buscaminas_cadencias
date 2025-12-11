@@ -1,0 +1,526 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Cadencias: El Descifrador Armónico</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0-beta3/css/all.min.css">
+    <style>
+        /* Configuración de Fuente */
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&display=swap');
+        body { font-family: 'Inter', sans-serif; }
+
+        /* Estilos específicos para el tablero del juego */
+        #game-board {
+            display: grid;
+            grid-gap: 2px;
+            background-color: #27272a; /* Fondo para separar celdas */
+            box-shadow: 0 10px 15px -3px rgba(0, 0, 0, 0.3), 0 4px 6px -2px rgba(0, 0, 0, 0.15);
+        }
+        .cell {
+            width: 100%;
+            padding-top: 100%; /* Truco para que las celdas sean cuadradas */
+            position: relative;
+            cursor: pointer;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            font-weight: 700;
+            transition: background-color 0.1s, transform 0.1s;
+            font-size: 1.2rem;
+            color: #1e3a8a; /* Color para los números */
+        }
+        /* Celda sin revelar */
+        .cell:not(.revealed) {
+            background-color: #4a5568; /* Gris oscuro para celdas cubiertas */
+            border: 2px solid #6b7280;
+            border-radius: 4px;
+        }
+        .cell:not(.revealed):hover {
+            background-color: #6b7280;
+        }
+        /* Celda revelada */
+        .cell.revealed {
+            background-color: #d1d5db; /* Gris claro/blanco para fondo de partitura */
+            border: 1px solid #9ca3af;
+            cursor: default;
+        }
+        /* Estilos para las minas (Dissonances) */
+        .cell.mine.revealed {
+            background-color: #ef4444; /* Rojo al pisar la mina */
+        }
+        /* Icono de bandera (Cadencia) */
+        .flag-icon {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            color: #fcd34d; /* Amarillo dorado */
+            font-size: 1.5rem;
+        }
+        /* Icono de mina (Dissonance) */
+        .mine-icon {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            color: #1f2937;
+            font-size: 1.5rem;
+        }
+        /* Estilos para el modal de pregunta */
+        .modal-overlay {
+            background-color: rgba(0, 0, 0, 0.7);
+            z-index: 50;
+        }
+        .option-button {
+            transition: background-color 0.2s;
+        }
+    </style>
+</head>
+<body class="bg-gray-100 min-h-screen p-4 flex flex-col items-center">
+
+    <div class="max-w-4xl w-full p-6 bg-white rounded-xl shadow-2xl border-t-8 border-indigo-600">
+        <h1 class="text-4xl font-bold text-center text-indigo-800 mb-2">Cadencias: El Descifrador Armónico</h1>
+        <p class="text-center text-gray-600 mb-6">Encuentra las Dissonances y responde a las preguntas para ganar puntos. ¡Cada Dissonance es una lección!</p>
+
+        <!-- Controles del Juego y Puntuación -->
+        <div class="flex flex-col sm:flex-row justify-between items-center bg-indigo-100 p-4 rounded-lg mb-6 border border-indigo-300">
+            <div class="text-lg font-semibold text-indigo-700 mb-2 sm:mb-0">Puntuación: <span id="score" class="text-2xl font-extrabold ml-1">0</span></div>
+            <div class="text-lg font-semibold text-indigo-700">Dissonances Encontradas: <span id="mines-found" class="text-2xl font-extrabold ml-1">0 / 3</span></div>
+            <button id="reset-button" class="mt-4 sm:mt-0 px-4 py-2 bg-indigo-600 text-white font-bold rounded-lg hover:bg-indigo-700 transition duration-150 shadow-md">
+                Reiniciar Juego
+            </button>
+        </div>
+
+        <!-- Tablero del Buscaminas -->
+        <div id="game-container" class="flex justify-center">
+            <div id="game-board" class="w-full max-w-lg aspect-square">
+                <!-- Las celdas se inyectarán aquí con JavaScript -->
+            </div>
+        </div>
+
+        <!-- Mensaje de Resultado -->
+        <div id="game-message" class="text-center mt-6 text-xl font-semibold text-gray-700">
+            Busca las Dissonances (minas)
+        </div>
+    </div>
+
+    <!-- Modal para las Preguntas -->
+    <div id="question-modal" class="modal-overlay fixed inset-0 hidden items-center justify-center p-4">
+        <div class="bg-white rounded-xl shadow-3xl max-w-md w-full p-6 transform transition-all duration-300 scale-100">
+            <h2 class="text-2xl font-bold text-indigo-700 mb-4 flex items-center">
+                <i class="fas fa-music mr-2"></i> ¡Dissonance Encontrada!
+            </h2>
+            <p id="question-text" class="text-lg text-gray-800 mb-6 font-medium">Pregunta...</p>
+
+            <div id="options-container" class="space-y-3">
+                <!-- Opciones se inyectan aquí -->
+            </div>
+
+            <p id="feedback-text" class="mt-4 text-center font-bold h-6"></p>
+        </div>
+    </div>
+
+    <!-- Modal de Fin de Juego -->
+    <div id="gameover-modal" class="modal-overlay fixed inset-0 hidden items-center justify-center p-4">
+        <div class="bg-white rounded-xl shadow-3xl max-w-md w-full p-6 text-center border-t-8 border-red-600">
+            <h2 id="gameover-title" class="text-3xl font-bold text-red-700 mb-4">¡Juego Terminado!</h2>
+            <p id="gameover-message" class="text-xl text-gray-700 mb-6"></p>
+            <button id="modal-reset-button" class="px-6 py-3 bg-indigo-600 text-white font-bold rounded-lg hover:bg-indigo-700 transition duration-150 shadow-md">
+                Volver a Jugar
+            </button>
+        </div>
+    </div>
+
+    <script>
+        document.addEventListener('DOMContentLoaded', () => {
+            const BOARD_SIZE = 10;
+            const MINE_COUNT = 15; // Número de "Dissonances"
+            const TARGET_MINES_TO_WIN = 3; // Cuántas minas deben ser "desactivadas"
+            const WINNING_SCORE = TARGET_MINES_TO_WIN * 50; // Puntuación de victoria si solo se juega por las minas
+
+            let board = [];
+            let score = 0;
+            let minesFound = 0;
+            let gameStatus = 'playing'; // 'playing', 'paused', 'won', 'lost'
+
+            // --- Elementos del DOM ---
+            const boardElement = document.getElementById('game-board');
+            const scoreElement = document.getElementById('score');
+            const minesFoundElement = document.getElementById('mines-found');
+            const resetButton = document.getElementById('reset-button');
+            const gameMessage = document.getElementById('game-message');
+
+            const questionModal = document.getElementById('question-modal');
+            const questionText = document.getElementById('question-text');
+            const optionsContainer = document.getElementById('options-container');
+            const feedbackText = document.getElementById('feedback-text');
+
+            const gameoverModal = document.getElementById('gameover-modal');
+            const gameoverTitle = document.getElementById('gameover-title');
+            const gameoverMessage = document.getElementById('gameover-message');
+            const modalResetButton = document.getElementById('modal-reset-button');
+
+            // --- Pool de Preguntas sobre Cadencias ---
+            const questionPool = [
+                {
+                    id: 1,
+                    difficulty: 'Fácil',
+                    question: "¿Qué función principal cumplen las cadencias en el lenguaje musical?",
+                    options: [
+                        { text: "A. Marcar el tempo de una pieza.", isCorrect: false },
+                        { text: "B. Dar coherencia a la estructura de la forma musical.", isCorrect: true },
+                        { text: "C. Determinar la instrumentación de una orquesta.", isCorrect: false }
+                    ]
+                },
+                {
+                    id: 2,
+                    difficulty: 'Media',
+                    question: "¿Qué permiten destacar las cadencias en la estructura de la forma musical?",
+                    options: [
+                        { text: "A. Los cambios en la dinámica (forte/piano).", isCorrect: false },
+                        { text: "B. Los puntos de culminación de las frases, pausas o reposo.", isCorrect: true },
+                        { text: "C. La velocidad de la melodía principal.", isCorrect: false }
+                    ]
+                },
+                {
+                    id: 3,
+                    difficulty: 'Difícil',
+                    question: "¿Cuál es el efecto de las cadencias con respecto a la tonalidad?",
+                    options: [
+                        { text: "A. Siempre fuerzan un cambio de tonalidad.", isCorrect: false },
+                        { text: "B. Reafirman o cambian la tonalidad.", isCorrect: true },
+                        { text: "C. Solamente generan tensión, sin afectar la tonalidad.", isCorrect: false }
+                    ]
+                },
+                {
+                    id: 4,
+                    difficulty: 'Fácil',
+                    question: "Las cadencias se definen como...",
+                    options: [
+                        { text: "A. Una progresión melódica simple.", isCorrect: false },
+                        { text: "B. Elementos o fórmulas armónicas del lenguaje musical.", isCorrect: true },
+                        { text: "C. Un tipo de escala menor armónica.", isCorrect: false }
+                    ]
+                }
+            ];
+            let availableQuestions = [...questionPool]; // Copia de las preguntas disponibles
+
+            // --- Funciones del Juego ---
+
+            /** Inicializa el tablero con celdas vacías. */
+            function createBoard() {
+                boardElement.style.gridTemplateColumns = `repeat(${BOARD_SIZE}, 1fr)`;
+                boardElement.innerHTML = '';
+                board = [];
+                let cellId = 0;
+                for (let r = 0; r < BOARD_SIZE; r++) {
+                    board[r] = [];
+                    for (let c = 0; c < BOARD_SIZE; c++) {
+                        const cell = {
+                            row: r,
+                            col: c,
+                            isMine: false,
+                            isRevealed: false,
+                            isFlagged: false,
+                            neighborMines: 0,
+                            id: cellId++
+                        };
+                        board[r][c] = cell;
+
+                        const cellDiv = document.createElement('div');
+                        cellDiv.classList.add('cell', 'relative');
+                        cellDiv.dataset.row = r;
+                        cellDiv.dataset.col = c;
+                        cellDiv.addEventListener('click', () => handleCellClick(r, c));
+                        cellDiv.addEventListener('contextmenu', (e) => handleCellRightClick(e, r, c));
+                        boardElement.appendChild(cellDiv);
+                    }
+                }
+            }
+
+            /** Coloca las minas de forma aleatoria. */
+            function placeMines() {
+                let minesPlaced = 0;
+                while (minesPlaced < MINE_COUNT) {
+                    const r = Math.floor(Math.random() * BOARD_SIZE);
+                    const c = Math.floor(Math.random() * BOARD_SIZE);
+                    if (!board[r][c].isMine) {
+                        board[r][c].isMine = true;
+                        minesPlaced++;
+                    }
+                }
+            }
+
+            /** Calcula el número de minas vecinas para cada celda. */
+            function calculateNeighbors() {
+                for (let r = 0; r < BOARD_SIZE; r++) {
+                    for (let c = 0; c < BOARD_SIZE; c++) {
+                        if (board[r][c].isMine) continue;
+
+                        let count = 0;
+                        for (let dr = -1; dr <= 1; dr++) {
+                            for (let dc = -1; dc <= 1; dc++) {
+                                if (dr === 0 && dc === 0) continue;
+                                const nr = r + dr;
+                                const nc = c + dc;
+
+                                if (nr >= 0 && nr < BOARD_SIZE && nc >= 0 && nc < BOARD_SIZE && board[nr][nc].isMine) {
+                                    count++;
+                                }
+                            }
+                        }
+                        board[r][c].neighborMines = count;
+                    }
+                }
+            }
+
+            /** Renderiza el estado actual del tablero en el DOM. */
+            function renderBoard() {
+                board.forEach(row => {
+                    row.forEach(cell => {
+                        const cellDiv = boardElement.children[cell.id];
+                        cellDiv.innerHTML = '';
+                        cellDiv.classList.remove('revealed', 'mine', 'flagged');
+
+                        if (cell.isRevealed) {
+                            cellDiv.classList.add('revealed');
+                            if (cell.isMine) {
+                                // Mina (Dissonance) pisada
+                                cellDiv.classList.add('mine');
+                                cellDiv.innerHTML = `<span class="mine-icon"><i class="fas fa-bolt"></i></span>`; // Rayo como Dissonance
+                            } else if (cell.neighborMines > 0) {
+                                // Número de minas vecinas (Notas/Acordes)
+                                cellDiv.textContent = cell.neighborMines;
+                                // Colores para los números (similares a los números de cadencia)
+                                const colors = ['#1e3a8a', '#065f46', '#9a3412', '#701a75', '#0f766e', '#facc15', '#ef4444', '#1f2937'];
+                                cellDiv.style.color = colors[cell.neighborMines - 1];
+                            }
+                        } else if (cell.isFlagged) {
+                            // Bandera (Cadencia)
+                            cellDiv.classList.add('flagged');
+                            cellDiv.innerHTML = `<span class="flag-icon"><i class="fas fa-flag"></i></span>`;
+                        }
+                    });
+                });
+            }
+
+            /** Muestra una mina y congela el juego para la pregunta. */
+            function triggerQuestion(r, c) {
+                gameStatus = 'paused';
+                const cell = board[r][c];
+                cell.isRevealed = true;
+                renderBoard(); // Muestra la mina
+
+                // Selecciona una pregunta no usada, si es posible
+                if (availableQuestions.length === 0) {
+                    availableQuestions = [...questionPool]; // Reinicia el pool si se acaban
+                }
+                const questionIndex = Math.floor(Math.random() * availableQuestions.length);
+                const currentQuestion = availableQuestions[questionIndex];
+
+                // Remueve la pregunta del pool para evitar repetición inmediata
+                availableQuestions.splice(questionIndex, 1);
+
+                questionText.textContent = currentQuestion.question;
+                optionsContainer.innerHTML = '';
+                feedbackText.textContent = '';
+
+                currentQuestion.options.forEach((option, index) => {
+                    const button = document.createElement('button');
+                    button.classList.add('option-button', 'w-full', 'px-4', 'py-3', 'text-left', 'bg-gray-200', 'text-gray-800', 'rounded-lg', 'hover:bg-indigo-300', 'focus:outline-none', 'shadow-sm', 'text-sm', 'font-semibold');
+                    button.textContent = option.text;
+                    button.dataset.index = index;
+                    button.addEventListener('click', () => checkAnswer(button, option.isCorrect, currentQuestion));
+                    optionsContainer.appendChild(button);
+                });
+
+                questionModal.classList.remove('hidden');
+                questionModal.classList.add('flex');
+            }
+
+            /** Verifica la respuesta de la pregunta. */
+            function checkAnswer(selectedButton, isCorrect, question) {
+                // Deshabilitar botones después de la selección
+                Array.from(optionsContainer.children).forEach(btn => btn.disabled = true);
+
+                if (isCorrect) {
+                    selectedButton.classList.remove('bg-gray-200', 'hover:bg-indigo-300');
+                    selectedButton.classList.add('bg-green-500', 'text-white');
+                    feedbackText.classList.remove('text-red-600');
+                    feedbackText.classList.add('text-green-600');
+                    feedbackText.textContent = `¡Correcto! (+50 puntos)`;
+                    updateScore(50);
+                    minesFound++;
+                    minesFoundElement.textContent = `${minesFound} / ${TARGET_MINES_TO_WIN}`;
+                    // La mina es "desactivada" y se mantiene revelada con el color de acierto
+                    setTimeout(() => {
+                        questionModal.classList.add('hidden');
+                        questionModal.classList.remove('flex');
+                        gameStatus = 'playing';
+                        checkWin();
+                    }, 1500);
+
+                } else {
+                    selectedButton.classList.remove('bg-gray-200', 'hover:bg-indigo-300');
+                    selectedButton.classList.add('bg-red-500', 'text-white');
+                    feedbackText.classList.remove('text-green-600');
+                    feedbackText.classList.add('text-red-600');
+                    feedbackText.textContent = `Incorrecto. -25 puntos.`;
+                    updateScore(-25);
+
+                    // Muestra la respuesta correcta
+                    Array.from(optionsContainer.children).forEach(btn => {
+                        const optionIndex = parseInt(btn.dataset.index);
+                        if (question.options[optionIndex].isCorrect) {
+                            btn.classList.remove('bg-gray-200');
+                            btn.classList.add('bg-green-300', 'text-green-900');
+                        }
+                    });
+
+                    // Termina el juego tras el error
+                    setTimeout(() => {
+                        questionModal.classList.add('hidden');
+                        questionModal.classList.remove('flex');
+                        endGame(false, "Respuesta incorrecta. La Dissonance te ha hecho perder la coherencia armónica.");
+                    }, 3000);
+                }
+            }
+
+            /** Maneja el clic normal en una celda. */
+            function handleCellClick(r, c) {
+                if (gameStatus !== 'playing') return;
+
+                const cell = board[r][c];
+                if (cell.isRevealed || cell.isFlagged) return;
+
+                if (cell.isMine) {
+                    // Clic en Dissonance (Mina) -> Trigger Question
+                    triggerQuestion(r, c);
+                } else {
+                    // Clic en celda segura
+                    revealCell(r, c);
+                    checkWin();
+                }
+            }
+
+            /** Maneja el clic derecho para marcar con bandera (Cadencia). */
+            function handleCellRightClick(e, r, c) {
+                e.preventDefault();
+                if (gameStatus !== 'playing') return;
+
+                const cell = board[r][c];
+                if (cell.isRevealed) return;
+
+                cell.isFlagged = !cell.isFlagged;
+                renderBoard();
+            }
+
+            /** Revela una celda y se propaga si es 0. */
+            function revealCell(r, c) {
+                const cell = board[r][c];
+                if (cell.isRevealed || cell.isFlagged) return;
+
+                cell.isRevealed = true;
+                cell.isFlagged = false; // Remueve bandera si la había
+                renderBoard();
+
+                if (cell.neighborMines === 0 && !cell.isMine) {
+                    for (let dr = -1; dr <= 1; dr++) {
+                        for (let dc = -1; dc <= 1; dc++) {
+                            const nr = r + dr;
+                            const nc = c + dc;
+
+                            if (nr >= 0 && nr < BOARD_SIZE && nc >= 0 && nc < BOARD_SIZE) {
+                                revealCell(nr, nc); // Recursión
+                            }
+                        }
+                    }
+                }
+            }
+
+            /** Actualiza la puntuación. */
+            function updateScore(amount) {
+                score += amount;
+                scoreElement.textContent = score;
+            }
+
+            /** Verifica la condición de victoria (todas las minas 'desactivadas' o revelado todo lo demás). */
+            function checkWin() {
+                // Condición de Victoria: Desactivar 3 minas (Responder 3 preguntas correctamente)
+                if (minesFound >= TARGET_MINES_TO_WIN) {
+                     endGame(true, `¡Felicidades! Has resuelto ${TARGET_MINES_TO_WIN} Dissonances y demostrado tu maestría en Cadencias con una Puntuación Final de ${score}.`);
+                     return;
+                }
+
+                // Condición alternativa de victoria (Buscaminas clásico):
+                // Cuenta cuántas celdas no-mina no han sido reveladas.
+                let unrevealedSafeCells = 0;
+                board.forEach(row => {
+                    row.forEach(cell => {
+                        if (!cell.isMine && !cell.isRevealed) {
+                            unrevealedSafeCells++;
+                        }
+                    });
+                });
+
+                if (unrevealedSafeCells === 0) {
+                    endGame(true, `¡Has revelado todo el mapa armónico! Puntuación Final: ${score}.`);
+                }
+            }
+
+            /** Finaliza el juego. */
+            function endGame(isWin, message) {
+                gameStatus = isWin ? 'won' : 'lost';
+
+                // Revela todas las minas (solo si se perdió o se ganó por el método clásico)
+                if (!isWin) {
+                     board.forEach(row => {
+                        row.forEach(cell => {
+                            if (cell.isMine && !cell.isRevealed) {
+                                cell.isRevealed = true;
+                            }
+                        });
+                    });
+                }
+                renderBoard();
+
+                gameoverTitle.textContent = isWin ? "¡VICTORIA ARMÓNICA!" : "¡GAME OVER!";
+                gameoverMessage.textContent = message;
+                gameMessage.textContent = isWin ? "¡Juego Ganado!" : "¡Juego Perdido!";
+                gameoverModal.classList.remove('hidden');
+                gameoverModal.classList.add('flex');
+            }
+
+            /** Inicializa o reinicia el juego. */
+            function initGame() {
+                score = 0;
+                minesFound = 0;
+                gameStatus = 'playing';
+                availableQuestions = [...questionPool];
+
+                scoreElement.textContent = score;
+                minesFoundElement.textContent = `${minesFound} / ${TARGET_MINES_TO_WIN}`;
+                gameMessage.textContent = "Busca las Dissonances (minas)";
+                gameoverModal.classList.add('hidden');
+                gameoverModal.classList.remove('flex');
+                questionModal.classList.add('hidden');
+                questionModal.classList.remove('flex');
+
+                createBoard();
+                placeMines();
+                calculateNeighbors();
+                renderBoard();
+            }
+
+            // --- Event Listeners ---
+            resetButton.addEventListener('click', initGame);
+            modalResetButton.addEventListener('click', initGame);
+
+            // Iniciar el juego al cargar
+            initGame();
+        });
+    </script>
+</body>
+</html>
